@@ -1,6 +1,6 @@
 # pishift/live-php
 
-Server library for [PiShift Live](https://api.live.pishift.co): give your app's users participant tokens, manage live rooms, read session history and usage, and verify webhooks. PHP 8.2+, any framework; Laravel gets a service provider, a facade and a webhook middleware.
+Server library for [PiShift Live](https://api.live.pishift.co): give your app's users participant tokens, manage live rooms, calls, stages, lives, audio rooms and meetings, read session history and usage, and verify webhooks. PHP 8.2+, any framework; Laravel gets a service provider, a facade and a webhook middleware.
 
 ## Install
 
@@ -81,6 +81,97 @@ $page = $live->calls->list(state: 'live', identity: 'user-42');
 
 A call rings for 45 seconds by default (`ringTimeout`, 10 to 120), then ends as `missed`.
 
+### Stage
+
+A room's stage says who may publish (on stage) and who only watches or listens (the audience). Lives and audio rooms run on it, through their `room`; it works on any of the project's rooms.
+
+```php
+$live->stage->update('class-17', ['seats' => 4, 'sources' => ['microphone']]); // only the keys you pass change
+$live->stage->update('class-17', ['seats' => null]);  // an open stage, no numbered seats
+
+$stage = $live->stage->get('class-17');                // Stage: onStage, invited, hands (in order), seats, lockedSeats, sources
+foreach ($stage->hands as $hand) { /* $hand->identity, $hand->handRaisedAt */ }
+
+$live->stage->invite('class-17', 'student-42', seat: 2); // their app asks them (stage.invited)
+$live->stage->bring('class-17', 'student-42');           // up now, on the lowest free seat; moves someone already up
+$live->stage->sendBack('class-17', 'student-42');        // back to the audience, or takes an invitation back
+$live->stage->lowerHand('class-17', 'student-43');
+$live->stage->lockSeat('class-17', 4);
+$live->stage->unlockSeat('class-17', 4);
+```
+
+Raising a hand, accepting or refusing an invitation and stepping down (`/api/v1/stage/...`) are called by the participant's **app** with its own participant token, not with the project's API key, so they are not in this server library. The app calls them directly, or your backend acts for the person with the methods above.
+
+### Lives
+
+One host broadcasting to an audience:
+
+```php
+$started = $live->lives->start(
+    host: ['identity' => 'teacher-3', 'name' => 'Amina'],
+    title: 'Maths revision',
+    chat: true,                 // viewers may send data messages
+    idempotencyKey: $requestId, // a retry returns the same live
+);
+return $started->forClient();   // the host's app goes on air with this
+
+return $live->lives->join($liveId, 'student-42', name: 'Yacine')->forClient(); // a viewer
+
+$live->stage->bring($started->live->room, 'student-42'); // a co-host, on the live's room
+$live->lives->get($liveId);      // state (waiting, live, ended), viewers, peak and total viewers
+$live->lives->end($liveId);
+$page = $live->lives->list(state: 'open', host: 'teacher-3');
+```
+
+### Audio rooms
+
+Audio only: a host, speakers on numbered seats and listeners.
+
+```php
+$opened = $live->audioRooms->open(['identity' => 'teacher-3'], title: 'Friday circle', seats: 6, idempotencyKey: $requestId);
+return $opened->forClient(); // the host's microphone
+
+return $live->audioRooms->join($roomId, 'student-42')->forClient(); // a listener
+
+$live->stage->bring($opened->audioRoom->room, 'student-42'); // a speaker (microphone only here)
+$live->audioRooms->mute($roomId, 'student-42');              // they can unmute; send them back to take the microphone
+$live->audioRooms->get($roomId);   // seats, locked seats, speakers, listeners, peaks
+$live->audioRooms->close($roomId);
+$page = $live->audioRooms->list(state: 'active');
+```
+
+### Meetings
+
+Scheduled meetings and classes with an optional passcode, a lobby and host controls. People may join from 15 minutes before the start until an hour after the planned end.
+
+```php
+$meeting = $live->meetings->schedule(
+    host: ['identity' => 'teacher-1', 'name' => 'Ustadh Ali'],
+    title: 'Tajweed, lesson 4',
+    startsAt: new DateTimeImmutable('2026-12-20 10:00', new DateTimeZone('UTC')),
+    durationMinutes: 45,
+    passcode: '4821',
+    lobby: true,
+    idempotencyKey: $requestId,
+);
+
+$joined = $live->meetings->join($meeting->id, 'student-42', name: 'Aicha', passcode: $code);
+$joined->isWaiting();          // in the lobby until the host admits them
+return $joined->forClient();
+
+$live->meetings->participants($meeting->id, status: 'waiting'); // the lobby
+$live->meetings->admit($meeting->id, 'student-42');
+$live->meetings->deny($meeting->id, 'student-43');
+$live->meetings->mute($meeting->id, 'student-42');
+$live->meetings->muteAll($meeting->id);
+$live->meetings->removeParticipant($meeting->id, 'student-44');
+
+$live->meetings->update($meeting->id, ['screen_share' => 'host', 'passcode' => null]); // only the keys you pass; null clears
+$live->meetings->cancel($meeting->id); // before it starts
+$live->meetings->end($meeting->id);    // for everyone
+$page = $live->meetings->list(state: 'open', from: '2026-12-20');
+```
+
 ### Errors
 
 Every API error throws a `PiShift\Live\Exceptions\PiShiftLiveException` with `errorCode` (the API's code), `status` and, for validation, `fields`:
@@ -89,9 +180,9 @@ Every API error throws a `PiShift\Live\Exceptions\PiShiftLiveException` with `er
 |---|---|---|
 | `AuthenticationException` | 401 | `unauthenticated` |
 | `QuotaException` | 402 | `quota_exceeded`, `subscription_inactive` |
-| `ForbiddenException` | 403 | `service_disabled`, `not_in_call`, `not_caller` |
-| `NotFoundException` | 404 | `not_found` |
-| `ConflictException` | 409 | `service_mismatch`, `invalid_transition`, `idempotency_conflict` |
+| `ForbiddenException` | 403 | `service_disabled`, `not_in_call`, `not_caller`, `wrong_passcode`, `not_allowed` |
+| `NotFoundException` | 404 | `not_found`, `not_in_room` |
+| `ConflictException` | 409 | `service_mismatch`, `invalid_transition`, `idempotency_conflict`, `seat_taken`, `stage_full`, `host_already_live`, `meeting_over` |
 | `ValidationException` | 422 | `validation_failed`, `unknown_role`, `service_unavailable` |
 | `RateLimitException` | 429 | `room_full`, `too_many_rooms`, `too_many_requests` |
 | `ServerException` | 5xx | `media_unavailable` |
@@ -151,6 +242,29 @@ if ($event->isCall()) {
 }
 ```
 
+### Stage, live, audio room and meeting webhooks
+
+Each family has typed fields on `WebhookEvent`, and a constant per event (`WebhookEvent::STAGE_JOINED`, `WebhookEvent::MEETING_PARTICIPANT_WAITING`, …):
+
+| Events | Field | Helper |
+|---|---|---|
+| `stage.hand_raised`, `stage.hand_lowered`, `stage.invited`, `stage.invite_refused`, `stage.invite_cancelled`, `stage.joined`, `stage.left` | `$event->stage` (`StageChange`: `room`, `identity`, `seat`, `by`, `reason`) | `isStage()` |
+| `live.started`, `live.ended` | `$event->live` (`Live`) | `isLive()` |
+| `audio_room.opened`, `audio_room.closed` | `$event->audioRoom` (`AudioRoom`) | `isAudioRoom()` |
+| `meeting.started`, `meeting.ended`, `meeting.participant_waiting`, `meeting.participant_admitted`, `meeting.participant_denied` | `$event->meeting` (`Meeting`) and, for participant events, `$event->meetingParticipant` | `isMeeting()` |
+
+`$event->room` is the room's name for all of them, and `$event->identity()` is who moved (stage) or who asked to join (meeting participant events).
+
+```php
+match ($event->event) {
+    WebhookEvent::STAGE_HAND_RAISED => notifyHost($event->room, $event->identity()),
+    WebhookEvent::STAGE_JOINED => $event->stage->byApp() ? null : thank($event->identity()),
+    WebhookEvent::MEETING_PARTICIPANT_WAITING => showInLobby($event->meeting->id, $event->meetingParticipant),
+    WebhookEvent::LIVE_ENDED => saveStats($event->live->id, $event->live->totalViewers),
+    default => null,
+};
+```
+
 ## Laravel
 
 The service provider is discovered automatically. Set:
@@ -184,4 +298,4 @@ composer sync-openapi   # refresh tests/Fixtures/openapi.yaml from the API
 PISHIFT_LIVE_URL=… PISHIFT_LIVE_KEY=… php examples/smoke.php   # end-to-end against a server
 ```
 
-`OpenApiCoverageTest` fails when the API gains an operation this library has no method for.
+`OpenApiCoverageTest` fails when the API gains an operation this library has no method for. Operations called with a participant token (quality reports, a participant's own stage actions) are deliberately left out, and recordings are not covered yet.

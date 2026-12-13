@@ -6,7 +6,10 @@ namespace PiShift\Live\Data;
 
 use DateTimeImmutable;
 
-/** A verified webhook from PiShift Live (room_started, participant_joined, call.ringing, …). */
+/**
+ * A verified webhook from PiShift Live (room_started, participant_joined,
+ * call.ringing, stage.joined, live.started, audio_room.closed, meeting.ended, …).
+ */
 final class WebhookEvent extends Data
 {
     public const CALL_RINGING = 'call.ringing';
@@ -25,15 +28,55 @@ final class WebhookEvent extends Data
 
     public const CALL_FAILED = 'call.failed';
 
+    public const STAGE_HAND_RAISED = 'stage.hand_raised';
+
+    public const STAGE_HAND_LOWERED = 'stage.hand_lowered';
+
+    public const STAGE_INVITED = 'stage.invited';
+
+    public const STAGE_INVITE_REFUSED = 'stage.invite_refused';
+
+    public const STAGE_INVITE_CANCELLED = 'stage.invite_cancelled';
+
+    public const STAGE_JOINED = 'stage.joined';
+
+    public const STAGE_LEFT = 'stage.left';
+
+    public const LIVE_STARTED = 'live.started';
+
+    public const LIVE_ENDED = 'live.ended';
+
+    public const AUDIO_ROOM_OPENED = 'audio_room.opened';
+
+    public const AUDIO_ROOM_CLOSED = 'audio_room.closed';
+
+    public const MEETING_STARTED = 'meeting.started';
+
+    public const MEETING_ENDED = 'meeting.ended';
+
+    public const MEETING_PARTICIPANT_WAITING = 'meeting.participant_waiting';
+
+    public const MEETING_PARTICIPANT_ADMITTED = 'meeting.participant_admitted';
+
+    public const MEETING_PARTICIPANT_DENIED = 'meeting.participant_denied';
+
     /**
-     * @param  array<string, mixed>|null  $participant  identity, name, sid, role, attributes, disconnect_reason
+     * @param  string|null  $room  the room's name: from the room for room events, the stage's room for stage
+     *                             events, and the live's, audio room's or meeting's room for theirs
+     * @param  array<string, mixed>|null  $participant  room events: identity, name, sid, role, attributes, disconnect_reason;
+     *                                                  meeting participant events: as in $meetingParticipant
      * @param  array<string, mixed>|null  $track  sid, type, source, muted
      * @param  array<string, mixed>  $raw  the whole decoded body
      * @param  Call|null  $call  call events: the call after this change
      * @param  CallPush|null  $push  call events that ring or stop phones: the push to send
      * @param  int|null  $seq  call events: the event's number in the call (ignore lower ones you have seen)
      * @param  string|null  $actor  call events: who did it (null for PiShift Live itself)
-     * @param  string|null  $reason  call events: why, e.g. no_answer or ended_by_participant
+     * @param  string|null  $reason  call events: why, e.g. no_answer or ended_by_participant; stage events: as in $stage
+     * @param  StageChange|null  $stage  stage events: who moved, on which seat, by whom and why
+     * @param  Live|null  $live  live events: the live after this change
+     * @param  AudioRoom|null  $audioRoom  audio room events: the room after this change
+     * @param  Meeting|null  $meeting  meeting events: the meeting after this change
+     * @param  MeetingParticipant|null  $meetingParticipant  meeting participant events: who asked to join, and the decision
      */
     public function __construct(
         public readonly string $id,
@@ -50,13 +93,25 @@ final class WebhookEvent extends Data
         public readonly ?int $seq = null,
         public readonly ?string $actor = null,
         public readonly ?string $reason = null,
+        public readonly ?StageChange $stage = null,
+        public readonly ?Live $live = null,
+        public readonly ?AudioRoom $audioRoom = null,
+        public readonly ?Meeting $meeting = null,
+        public readonly ?MeetingParticipant $meetingParticipant = null,
     ) {}
 
-    /** Who the event is about: the participant for room events, who acted for call events. */
+    /**
+     * Who the event is about: the participant for room and meeting participant
+     * events, who acted for call events, who moved for stage events.
+     */
     public function identity(): ?string
     {
         if ($this->isCall()) {
             return $this->actor;
+        }
+
+        if ($this->stage !== null) {
+            return $this->stage->identity;
         }
 
         return is_string($this->participant['identity'] ?? null) ? $this->participant['identity'] : null;
@@ -67,15 +122,44 @@ final class WebhookEvent extends Data
         return str_starts_with($this->event, 'call.');
     }
 
+    public function isStage(): bool
+    {
+        return str_starts_with($this->event, 'stage.');
+    }
+
+    /** A live.* event (live streams), not to be confused with Call::isLive(). */
+    public function isLive(): bool
+    {
+        return str_starts_with($this->event, 'live.');
+    }
+
+    public function isAudioRoom(): bool
+    {
+        return str_starts_with($this->event, 'audio_room.');
+    }
+
+    public function isMeeting(): bool
+    {
+        return str_starts_with($this->event, 'meeting.');
+    }
+
     /** @param array<string, mixed> $a */
     public static function fromArray(array $a): self
     {
+        $name = self::str($a, 'event');
+        $isCall = str_starts_with($name, 'call.');
+        $isStage = str_starts_with($name, 'stage.');
         $room = self::arr($a, 'room');
-        $isCall = str_starts_with(self::str($a, 'event'), 'call.');
+
+        $live = str_starts_with($name, 'live.') && is_array($a['live'] ?? null) ? Live::fromArray($a['live']) : null;
+        $audioRoom = str_starts_with($name, 'audio_room.') && is_array($a['audio_room'] ?? null) ? AudioRoom::fromArray($a['audio_room']) : null;
+        $meeting = str_starts_with($name, 'meeting.') && is_array($a['meeting'] ?? null) ? Meeting::fromArray($a['meeting']) : null;
+        $stage = $isStage ? StageChange::fromArray($a) : null;
 
         return new self(
-            self::str($a, 'id'), self::str($a, 'event'), self::date($a, 'created_at'), self::str($a, 'project'),
-            self::nstr($room, 'name'), self::nstr($room, 'sid'),
+            self::str($a, 'id'), $name, self::date($a, 'created_at'), self::str($a, 'project'),
+            ($stage ?? $live ?? $audioRoom ?? $meeting)->room ?? self::nstr($room, 'name'),
+            self::nstr($room, 'sid'),
             is_array($a['participant'] ?? null) ? $a['participant'] : null,
             is_array($a['track'] ?? null) ? $a['track'] : null,
             $a,
@@ -83,7 +167,12 @@ final class WebhookEvent extends Data
             $isCall && is_array($a['push'] ?? null) ? CallPush::fromArray($a['push']) : null,
             $isCall ? self::int($a, 'seq') : null,
             $isCall ? self::nstr($a, 'identity') : null,
-            $isCall ? self::nstr($a, 'reason') : null,
+            $isCall || $isStage ? self::nstr($a, 'reason') : null,
+            $stage,
+            $live,
+            $audioRoom,
+            $meeting,
+            $meeting !== null && is_array($a['participant'] ?? null) ? MeetingParticipant::fromArray($a['participant']) : null,
         );
     }
 }
