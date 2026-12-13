@@ -30,6 +30,14 @@ final class OpenApiCoverageTest extends TestCase
         'listSessions' => ['sessions', 'list'],
         'getSession' => ['sessions', 'get'],
         'getUsage' => ['usage', 'get'],
+        'listCalls' => ['calls', 'list'],
+        'startCall' => ['calls', 'start'],
+        'getCall' => ['calls', 'get'],
+        'acceptCall' => ['calls', 'accept'],
+        'declineCall' => ['calls', 'decline'],
+        'busyCall' => ['calls', 'busy'],
+        'cancelCall' => ['calls', 'cancel'],
+        'endCall' => ['calls', 'end'],
     ];
 
     /** Not for backends: the file itself, and reports sent by participants' apps. */

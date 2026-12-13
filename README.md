@@ -53,6 +53,34 @@ $live->project();      // services, roles, limits
 $live->subscription(); // plan and this month's minutes, or null
 ```
 
+### Calls
+
+Voice and video calls between your users. Start one from your backend; the caller's app joins with the returned token while the callees' phones ring:
+
+```php
+$started = $live->calls->start(
+    caller: ['identity' => 'user-17', 'name' => 'Amina'],
+    callees: [['identity' => 'user-42']],
+    video: true,
+    idempotencyKey: $requestId, // a retry returns the same call instead of ringing twice
+);
+return $started->forClient(); // ['token' => …, 'url' => …] for the caller's app
+
+// When a callee taps Answer (or Decline) in your app:
+$answered = $live->calls->accept($callId, 'user-42');
+return $answered->forClient();
+$live->calls->decline($callId, 'user-42');
+
+$live->calls->busy($callId, 'user-42');   // their app knows they are busy
+$live->calls->cancel($callId, 'user-17'); // the caller gives up while it rings
+$live->calls->end($callId, 'user-17');    // hang up for everyone
+
+$call = $live->calls->get($callId);       // state, people, and every event
+$page = $live->calls->list(state: 'live', identity: 'user-42');
+```
+
+A call rings for 45 seconds by default (`ringTimeout`, 10 to 120), then ends as `missed`.
+
 ### Errors
 
 Every API error throws a `PiShift\Live\Exceptions\PiShiftLiveException` with `errorCode` (the API's code), `status` and, for validation, `fields`:
@@ -61,9 +89,9 @@ Every API error throws a `PiShift\Live\Exceptions\PiShiftLiveException` with `er
 |---|---|---|
 | `AuthenticationException` | 401 | `unauthenticated` |
 | `QuotaException` | 402 | `quota_exceeded`, `subscription_inactive` |
-| `ForbiddenException` | 403 | `service_disabled` |
+| `ForbiddenException` | 403 | `service_disabled`, `not_in_call`, `not_caller` |
 | `NotFoundException` | 404 | `not_found` |
-| `ConflictException` | 409 | `service_mismatch` |
+| `ConflictException` | 409 | `service_mismatch`, `invalid_transition`, `idempotency_conflict` |
 | `ValidationException` | 422 | `validation_failed`, `unknown_role`, `service_unavailable` |
 | `RateLimitException` | 429 | `room_full`, `too_many_rooms`, `too_many_requests` |
 | `ServerException` | 5xx | `media_unavailable` |
@@ -100,6 +128,28 @@ match ($event->event) {
 ```
 
 Signatures older than 5 minutes are refused (replays). Use `$event->id` to ignore duplicates: deliveries are retried until your endpoint answers 2xx.
+
+### Call webhooks
+
+`call.ringing`, `call.accepted`, `call.declined`, `call.busy`, `call.missed`, `call.cancelled`, `call.ended` and `call.failed` arrive right after the change, with the call in `$event->call`. Those that should ring or stop a phone carry `$event->push`: send it to every device of each identity in `$push->to` with your own FCM and APNs credentials.
+
+```php
+if ($event->isCall()) {
+    if ($event->seq <= ($lastSeenSeq[$event->call->id] ?? 0)) {
+        return; // stale or duplicate
+    }
+
+    if ($push = $event->push) {
+        foreach ($push->to as $identity) {
+            foreach (devicesOf($identity) as $device) {
+                $device->isIos()
+                    ? $apns->send($device->token, $push->apns['headers'], $push->apns['payload'], voip: $push->isVoip())
+                    : $fcm->send(['token' => $device->token, ...$push->fcm]);
+            }
+        }
+    }
+}
+```
 
 ## Laravel
 
