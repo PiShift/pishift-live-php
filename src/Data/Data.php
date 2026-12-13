@@ -28,6 +28,12 @@ abstract class Data
     }
 
     /** @param array<string, mixed> $a */
+    protected static function nint(array $a, string $key): ?int
+    {
+        return is_numeric($a[$key] ?? null) ? (int) $a[$key] : null;
+    }
+
+    /** @param array<string, mixed> $a */
     protected static function float(array $a, string $key): float
     {
         return is_numeric($a[$key] ?? null) ? (float) $a[$key] : 0.0;
@@ -54,6 +60,33 @@ abstract class Data
     protected static function arr(array $a, string $key): array
     {
         return is_array($a[$key] ?? null) ? $a[$key] : [];
+    }
+
+    /**
+     * @param  array<string, mixed>  $a
+     * @return array<string, mixed>|null
+     */
+    protected static function narr(array $a, string $key): ?array
+    {
+        return is_array($a[$key] ?? null) ? $a[$key] : null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $a
+     * @return list<int>
+     */
+    protected static function ints(array $a, string $key): array
+    {
+        return array_values(array_map('intval', array_filter(self::arr($a, $key), 'is_numeric')));
+    }
+
+    /**
+     * @param  array<string, mixed>  $a
+     * @return list<string>
+     */
+    protected static function strings(array $a, string $key): array
+    {
+        return array_values(array_filter(self::arr($a, $key), 'is_string'));
     }
 
     /**

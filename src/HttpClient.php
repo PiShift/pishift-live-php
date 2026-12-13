@@ -25,7 +25,7 @@ use Psr\Http\Message\StreamFactoryInterface;
 /** Sends authenticated JSON requests and turns API errors into typed exceptions. */
 final class HttpClient
 {
-    public const VERSION = '1.1.0';
+    public const VERSION = '1.2.0';
 
     private ClientInterface $http;
 

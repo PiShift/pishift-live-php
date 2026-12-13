@@ -1,6 +1,6 @@
 {
     "name": "pishift/live-php",
-    "description": "Server library for PiShift Live: participant tokens, rooms, sessions, usage and webhook verification.",
+    "description": "Server library for PiShift Live: participant tokens, rooms, calls, stage, lives, audio rooms, meetings, sessions, usage and webhook verification.",
     "type": "library",
     "license": "proprietary",
     "keywords": ["pishift", "livekit", "webrtc", "video", "rooms"],

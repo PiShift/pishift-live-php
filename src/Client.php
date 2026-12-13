@@ -6,9 +6,13 @@ namespace PiShift\Live;
 
 use PiShift\Live\Data\Project;
 use PiShift\Live\Data\Subscription;
+use PiShift\Live\Resources\AudioRooms;
 use PiShift\Live\Resources\Calls;
+use PiShift\Live\Resources\Lives;
+use PiShift\Live\Resources\Meetings;
 use PiShift\Live\Resources\Rooms;
 use PiShift\Live\Resources\Sessions;
+use PiShift\Live\Resources\Stage;
 use PiShift\Live\Resources\Tokens;
 use PiShift\Live\Resources\Usage;
 use Psr\Http\Client\ClientInterface;
@@ -34,6 +38,14 @@ final class Client
 
     public readonly Calls $calls;
 
+    public readonly Stage $stage;
+
+    public readonly Lives $lives;
+
+    public readonly AudioRooms $audioRooms;
+
+    public readonly Meetings $meetings;
+
     private readonly HttpClient $http;
 
     /**
@@ -48,6 +60,10 @@ final class Client
         $this->sessions = new Sessions($this->http);
         $this->usage = new Usage($this->http);
         $this->calls = new Calls($this->http);
+        $this->stage = new Stage($this->http);
+        $this->lives = new Lives($this->http);
+        $this->audioRooms = new AudioRooms($this->http);
+        $this->meetings = new Meetings($this->http);
     }
 
     /** The project this key belongs to, with its services, roles and limits. */
