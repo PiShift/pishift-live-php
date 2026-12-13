@@ -6,6 +6,7 @@ namespace PiShift\Live;
 
 use PiShift\Live\Data\Project;
 use PiShift\Live\Data\Subscription;
+use PiShift\Live\Resources\Calls;
 use PiShift\Live\Resources\Rooms;
 use PiShift\Live\Resources\Sessions;
 use PiShift\Live\Resources\Tokens;
@@ -31,6 +32,8 @@ final class Client
 
     public readonly Usage $usage;
 
+    public readonly Calls $calls;
+
     private readonly HttpClient $http;
 
     /**
@@ -44,6 +47,7 @@ final class Client
         $this->rooms = new Rooms($this->http);
         $this->sessions = new Sessions($this->http);
         $this->usage = new Usage($this->http);
+        $this->calls = new Calls($this->http);
     }
 
     /** The project this key belongs to, with its services, roles and limits. */

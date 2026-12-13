@@ -25,7 +25,7 @@ use Psr\Http\Message\StreamFactoryInterface;
 /** Sends authenticated JSON requests and turns API errors into typed exceptions. */
 final class HttpClient
 {
-    public const VERSION = '1.0.1';
+    public const VERSION = '1.1.0';
 
     private ClientInterface $http;
 
@@ -54,9 +54,10 @@ final class HttpClient
     /**
      * @param  array<string, scalar|null>  $query
      * @param  array<string, mixed>|null  $body
+     * @param  array<string, string>  $headers  extra headers, e.g. Idempotency-Key
      * @return array<string, mixed>|null the decoded JSON, null for 204
      */
-    public function request(string $method, string $path, array $query = [], ?array $body = null): ?array
+    public function request(string $method, string $path, array $query = [], ?array $body = null, array $headers = []): ?array
     {
         $query = array_filter($query, fn ($v) => $v !== null && $v !== '');
         $url = rtrim($this->baseUrl, '/').$path.($query === [] ? '' : '?'.http_build_query($query));
@@ -65,6 +66,10 @@ final class HttpClient
             ->withHeader('Authorization', 'Bearer '.$this->apiKey)
             ->withHeader('Accept', 'application/json')
             ->withHeader('User-Agent', 'pishift-live-php/'.self::VERSION);
+
+        foreach ($headers as $name => $value) {
+            $request = $request->withHeader($name, $value);
+        }
 
         if ($body !== null) {
             $json = json_encode($body, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
