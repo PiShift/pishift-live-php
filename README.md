@@ -4,11 +4,8 @@ Server library for [PiShift Live](https://api.live.pishift.co): give your app's 
 
 ## Install
 
-The package is in PiShift's private GitHub. Add the repository, then require it:
-
 ```bash
-composer config repositories.pishift-live vcs https://github.com/PiShift/pishift-live-php
-composer require pishift/live-php:^1.0
+composer require pishift/live-php
 ```
 
 ## Use
@@ -299,3 +296,7 @@ PISHIFT_LIVE_URL=… PISHIFT_LIVE_KEY=… php examples/smoke.php   # end-to-end 
 ```
 
 `OpenApiCoverageTest` fails when the API gains an operation this library has no method for. Operations called with a participant token (quality reports, a participant's own stage actions) are deliberately left out, and recordings are not covered yet.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
