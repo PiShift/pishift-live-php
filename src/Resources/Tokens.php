@@ -15,6 +15,7 @@ final class Tokens extends Resource
      * @param  array<string, mixed>|null  $metadata  any JSON object other participants can read
      * @param  int|null  $ttl  seconds the token is valid for joining (60–21600)
      * @param  string|null  $service  "rooms" (default) or "calls"
+     * @param  string|null  $agent  a voice agent's key: it joins the room when this person does
      */
     public function create(
         string $room,
@@ -24,6 +25,7 @@ final class Tokens extends Resource
         ?array $metadata = null,
         ?int $ttl = null,
         ?string $service = null,
+        ?string $agent = null,
     ): Token {
         $body = array_filter([
             'room' => $room,
@@ -33,6 +35,7 @@ final class Tokens extends Resource
             'metadata' => $metadata,
             'ttl' => $ttl,
             'service' => $service,
+            'agent' => $agent,
         ], fn ($v) => $v !== null);
 
         return Token::fromArray(self::data($this->http->request('POST', '/api/v1/tokens', body: $body)));

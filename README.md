@@ -1,6 +1,6 @@
 # pishift/live-php
 
-Server library for [PiShift Live](https://api.live.pishift.co): give your app's users participant tokens, manage live rooms, calls, stages, lives, audio rooms and meetings, read session history and usage, and verify webhooks. PHP 8.2+, any framework; Laravel gets a service provider, a facade and a webhook middleware.
+Server library for [PiShift Live](https://api.live.pishift.co): give your app's users participant tokens, manage live rooms, calls, stages, lives, audio rooms, meetings and voice agents, read session history and usage, and verify webhooks. PHP 8.2+, any framework; Laravel gets a service provider, a facade and a webhook middleware.
 
 ## Install
 
@@ -169,6 +169,36 @@ $live->meetings->end($meeting->id);    // for everyone
 $page = $live->meetings->list(state: 'open', from: '2026-12-20');
 ```
 
+### Voice agents
+
+An agent you described in the console joins a room, talks with one person, and asks your backend for what it doesn't know:
+
+```php
+// The agent joins when the customer does
+$token = $live->tokens->create('support-8841', 'customer-42', 'speaker', agent: 'support');
+return $token->forClient();
+
+$agent = $live->agents->start('support-8841', 'support'); // or into a room that is already open
+$live->agents->stop('support-8841', $agent->id);          // the people stay
+$live->agents->list('support-8841');
+```
+
+Its questions arrive at your **actions URL**, signed like a webhook. Answer with JSON within 6 seconds:
+
+```php
+$event = Webhook::verify(file_get_contents('php://input'), $_SERVER['HTTP_X_PISHIFT_SIGNATURE'] ?? '', getenv('PISHIFT_LIVE_WEBHOOK_SECRET'));
+
+if ($event->action === 'order_status') {
+    // identity() is who is really in the room; the arguments are only what they said
+    $order = $orders->find($event->arguments['order_number'], customer: $event->identity());
+    if ($order === null) {
+        http_response_code(404);
+        exit(json_encode(['error' => 'No order has this number']));
+    }
+    echo json_encode(['status' => $order->status]);
+}
+```
+
 ### Errors
 
 Every API error throws a `PiShift\Live\Exceptions\PiShiftLiveException` with `errorCode` (the API's code), `status` and, for validation, `fields`:
@@ -239,7 +269,7 @@ if ($event->isCall()) {
 }
 ```
 
-### Stage, live, audio room and meeting webhooks
+### Stage, live, audio room, meeting and agent webhooks
 
 Each family has typed fields on `WebhookEvent`, and a constant per event (`WebhookEvent::STAGE_JOINED`, `WebhookEvent::MEETING_PARTICIPANT_WAITING`, …):
 
@@ -249,8 +279,9 @@ Each family has typed fields on `WebhookEvent`, and a constant per event (`Webho
 | `live.started`, `live.ended` | `$event->live` (`Live`) | `isLive()` |
 | `audio_room.opened`, `audio_room.closed` | `$event->audioRoom` (`AudioRoom`) | `isAudioRoom()` |
 | `meeting.started`, `meeting.ended`, `meeting.participant_waiting`, `meeting.participant_admitted`, `meeting.participant_denied` | `$event->meeting` (`Meeting`) and, for participant events, `$event->meetingParticipant` | `isMeeting()` |
+| `agent.started`, `agent.handover`, `agent.ended`, `agent.transcript` | `$event->agent` (`Agent`), `$event->reason` on a handover, `$event->transcript` (`summary`, `messages`) | `isAgent()` |
 
-`$event->room` is the room's name for all of them, and `$event->identity()` is who moved (stage) or who asked to join (meeting participant events).
+`$event->room` is the room's name for all of them, and `$event->identity()` is who moved (stage), who asked to join (meeting participant events) or who the agent talks to (agent events).
 
 ```php
 match ($event->event) {

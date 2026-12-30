@@ -71,6 +71,9 @@ final class OpenApiCoverageTest extends TestCase
         'admitMeetingParticipant' => ['meetings', 'admit'],
         'denyMeetingParticipant' => ['meetings', 'deny'],
         'muteMeetingParticipant' => ['meetings', 'mute'],
+        'listRoomAgents' => ['agents', 'list'],
+        'startAgent' => ['agents', 'start'],
+        'stopAgent' => ['agents', 'stop'],
     ];
 
     /**
@@ -136,7 +139,7 @@ final class OpenApiCoverageTest extends TestCase
         $constants = (new \ReflectionClass(WebhookEvent::class))->getConstants();
         $typed = array_filter(array_keys($spec['webhooks']), fn (string $e) => str_contains($e, '.') && ! str_starts_with($e, 'recording.'));
 
-        self::assertCount(24, $typed);
+        self::assertCount(29, $typed);
         foreach ($typed as $event) {
             self::assertContains($event, $constants, "{$event}: add a WebhookEvent constant");
         }

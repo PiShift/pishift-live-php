@@ -8,7 +8,8 @@ use DateTimeImmutable;
 
 /**
  * A verified webhook from PiShift Live (room_started, participant_joined,
- * call.ringing, stage.joined, live.started, audio_room.closed, meeting.ended, …).
+ * call.ringing, stage.joined, live.started, audio_room.closed, meeting.ended, …) or an agent's
+ * question to your actions URL (agent.action).
  */
 final class WebhookEvent extends Data
 {
@@ -60,9 +61,19 @@ final class WebhookEvent extends Data
 
     public const MEETING_PARTICIPANT_DENIED = 'meeting.participant_denied';
 
+    public const AGENT_STARTED = 'agent.started';
+
+    public const AGENT_ACTION = 'agent.action';
+
+    public const AGENT_HANDOVER = 'agent.handover';
+
+    public const AGENT_ENDED = 'agent.ended';
+
+    public const AGENT_TRANSCRIPT = 'agent.transcript';
+
     /**
      * @param  string|null  $room  the room's name: from the room for room events, the stage's room for stage
-     *                             events, and the live's, audio room's or meeting's room for theirs
+     *                             events, and the live's, audio room's, meeting's or agent's room for theirs
      * @param  array<string, mixed>|null  $participant  room events: identity, name, sid, role, attributes, disconnect_reason;
      *                                                  meeting participant events: as in $meetingParticipant
      * @param  array<string, mixed>|null  $track  sid, type, source, muted
@@ -71,12 +82,17 @@ final class WebhookEvent extends Data
      * @param  CallPush|null  $push  call events that ring or stop phones: the push to send
      * @param  int|null  $seq  call events: the event's number in the call (ignore lower ones you have seen)
      * @param  string|null  $actor  call events: who did it (null for PiShift Live itself)
-     * @param  string|null  $reason  call events: why, e.g. no_answer or ended_by_participant; stage events: as in $stage
+     * @param  string|null  $reason  call events: why, e.g. no_answer or ended_by_participant; stage events: as in $stage;
+     *                               agent.handover: why the agent asks for a person, in its own words
      * @param  StageChange|null  $stage  stage events: who moved, on which seat, by whom and why
      * @param  Live|null  $live  live events: the live after this change
      * @param  AudioRoom|null  $audioRoom  audio room events: the room after this change
      * @param  Meeting|null  $meeting  meeting events: the meeting after this change
      * @param  MeetingParticipant|null  $meetingParticipant  meeting participant events: who asked to join, and the decision
+     * @param  Agent|null  $agent  agent events: the agent after this change
+     * @param  string|null  $action  agent.action: the action's name; answer with JSON within 6 seconds
+     * @param  array<string, string|int|float|bool>  $arguments  agent.action: what the person said, so check it against identity()
+     * @param  AgentTranscript|null  $transcript  agent.transcript: what was said
      */
     public function __construct(
         public readonly string $id,
@@ -98,11 +114,16 @@ final class WebhookEvent extends Data
         public readonly ?AudioRoom $audioRoom = null,
         public readonly ?Meeting $meeting = null,
         public readonly ?MeetingParticipant $meetingParticipant = null,
+        public readonly ?Agent $agent = null,
+        public readonly ?string $action = null,
+        public readonly array $arguments = [],
+        public readonly ?AgentTranscript $transcript = null,
     ) {}
 
     /**
      * Who the event is about: the participant for room and meeting participant
-     * events, who acted for call events, who moved for stage events.
+     * events, who acted for call events, who moved for stage events,
+     * who the agent talks to for agent events (null when that isn't sure).
      */
     public function identity(): ?string
     {
@@ -143,6 +164,11 @@ final class WebhookEvent extends Data
         return str_starts_with($this->event, 'meeting.');
     }
 
+    public function isAgent(): bool
+    {
+        return str_starts_with($this->event, 'agent.');
+    }
+
     /** @param array<string, mixed> $a */
     public static function fromArray(array $a): self
     {
@@ -154,11 +180,12 @@ final class WebhookEvent extends Data
         $live = str_starts_with($name, 'live.') && is_array($a['live'] ?? null) ? Live::fromArray($a['live']) : null;
         $audioRoom = str_starts_with($name, 'audio_room.') && is_array($a['audio_room'] ?? null) ? AudioRoom::fromArray($a['audio_room']) : null;
         $meeting = str_starts_with($name, 'meeting.') && is_array($a['meeting'] ?? null) ? Meeting::fromArray($a['meeting']) : null;
+        $agent = str_starts_with($name, 'agent.') && is_array($a['agent'] ?? null) ? Agent::fromArray($a['agent']) : null;
         $stage = $isStage ? StageChange::fromArray($a) : null;
 
         return new self(
             self::str($a, 'id'), $name, self::date($a, 'created_at'), self::str($a, 'project'),
-            ($stage ?? $live ?? $audioRoom ?? $meeting)->room ?? self::nstr($room, 'name'),
+            ($stage ?? $live ?? $audioRoom ?? $meeting ?? $agent)->room ?? self::nstr($room, 'name'),
             self::nstr($room, 'sid'),
             is_array($a['participant'] ?? null) ? $a['participant'] : null,
             is_array($a['track'] ?? null) ? $a['track'] : null,
@@ -167,12 +194,16 @@ final class WebhookEvent extends Data
             $isCall && is_array($a['push'] ?? null) ? CallPush::fromArray($a['push']) : null,
             $isCall ? self::int($a, 'seq') : null,
             $isCall ? self::nstr($a, 'identity') : null,
-            $isCall || $isStage ? self::nstr($a, 'reason') : null,
+            $isCall || $isStage || $agent !== null ? self::nstr($a, 'reason') : null,
             $stage,
             $live,
             $audioRoom,
             $meeting,
             $meeting !== null && is_array($a['participant'] ?? null) ? MeetingParticipant::fromArray($a['participant']) : null,
+            $agent,
+            $agent !== null ? self::nstr($a, 'action') : null,
+            $agent !== null ? array_filter(self::arr($a, 'arguments'), 'is_scalar') : [],
+            $name === self::AGENT_TRANSCRIPT ? AgentTranscript::fromArray($a) : null,
         );
     }
 }

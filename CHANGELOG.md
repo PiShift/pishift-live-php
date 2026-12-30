@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.0 - unreleased
+
+- Voice agents: `$live->agents->start()`, `stop()` and `list()`, returning typed `Agent` objects; `$live->tokens->create(…, agent: 'support')` has an agent join with the person (`$token->agent`).
+- Typed webhooks for `agent.*`: `WebhookEvent` now has `agent`, `action`, `arguments` and `transcript` (`AgentTranscript`), a constant per event and `isAgent()`. `Webhook::verify()` also checks the `agent.action` requests to your actions URL.
+- `Usage::$agentMinutes`.
+
 ## 1.2.0 - 2026-12-13
 
 - Stage: `$live->stage->get()`, `update()`, `lockSeat()`, `unlockSeat()`, `invite()`, `bring()`, `sendBack()` and `lowerHand()`, returning typed `Stage` and `StageMember` objects. The participant-token endpoints (`/api/v1/stage/...`) are left to participants' apps.
